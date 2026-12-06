@@ -8,6 +8,7 @@ A terminal-based chat application built with Rust, featuring a WebSocket server,
 | ------------------- | ------------------------------------------------------- |
 | `rustui-server`     | WebSocket chat server with room-based routing           |
 | `rustui-client`     | Terminal UI chat client                                 |
+| `rustui-ai`         | AI bot client that joins a room and replies with OpenAI |
 | `rustui-management` | CLI tool for managing rooms, users, and access controls |
 
 ## Prerequisites
@@ -24,6 +25,7 @@ cargo build
 # Build specific crate
 cargo build -p rustui-server
 cargo build -p rustui-client
+cargo build -p rustui-ai
 cargo build -p rustui-management
 
 # Release build
@@ -80,6 +82,28 @@ Login screen fields:
 | 3   | Username       | Your username (must be created via management CLI) |
 | 4   | Password       | Your password                                      |
 | 5   | Encryption Key | Shared secret for E2E message encryption           |
+
+### 4. Start the AI Bot
+
+Create a normal user for the bot, grant it access to the room, and run:
+
+```bash
+cargo run -p rustui-ai -- --username="bot" --password="secret" --room="general" --key="shared-secret" --server="ws://127.0.0.1:8080"
+```
+
+Override the chat model or use an OpenAI-compatible provider by passing the provider's base URL:
+
+```bash
+cargo run -p rustui-ai -- --username="bot" --password="secret" --room="general" --key="shared-secret" --server="ws://127.0.0.1:8080" --api-url="http://localhost:11434/v1" --model="llama3.1"
+```
+
+`rustui-ai` loads `OPENAI_API_KEY`, `OPENAI_API_URL`, and `OPENAI_MODEL` from `./.env` automatically when that file exists. To use a specific env file:
+
+```bash
+cargo run -p rustui-ai -- --username="bot" --password="secret" --room="general" --key="shared-secret" --server="ws://127.0.0.1:8080" --env="./bot.env"
+```
+
+The bot decrypts incoming room messages with the same shared key, sends the conversation to OpenAI, then encrypts and broadcasts its reply.
 
 ## Management CLI Commands
 

@@ -67,7 +67,10 @@ pub fn get_timestamp() -> String {
     }
     let dd = days + 1;
 
-    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02} UTC", year, month, dd, hh, mm, ss)
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02} UTC",
+        year, month, dd, hh, mm, ss
+    )
 }
 
 pub struct App {
@@ -84,6 +87,7 @@ pub struct App {
     pub connected: bool,
     pub auto_scroll: bool,
     pub focus: FocusedSection,
+    pub notification: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +112,7 @@ impl App {
             connected: true,
             auto_scroll: true,
             focus: FocusedSection::Input,
+            notification: None,
         }
     }
 
@@ -225,14 +230,24 @@ impl App {
     }
 
     pub fn insert_char(&mut self, c: char) {
-        let byte_pos = self.input.chars().take(self.input_cursor_pos).map(|c| c.len_utf8()).sum();
+        let byte_pos = self
+            .input
+            .chars()
+            .take(self.input_cursor_pos)
+            .map(|c| c.len_utf8())
+            .sum();
         self.input.insert(byte_pos, c);
         self.input_cursor_pos += 1;
     }
 
     pub fn delete_char(&mut self) {
         if self.input_cursor_pos > 0 {
-            let byte_pos = self.input.chars().take(self.input_cursor_pos - 1).map(|c| c.len_utf8()).sum();
+            let byte_pos = self
+                .input
+                .chars()
+                .take(self.input_cursor_pos - 1)
+                .map(|c| c.len_utf8())
+                .sum();
             self.input.remove(byte_pos);
             self.input_cursor_pos -= 1;
         }
@@ -241,7 +256,12 @@ impl App {
     pub fn delete_char_forward(&mut self) {
         let char_count = self.input.chars().count();
         if self.input_cursor_pos < char_count {
-            let byte_pos = self.input.chars().take(self.input_cursor_pos).map(|c| c.len_utf8()).sum();
+            let byte_pos = self
+                .input
+                .chars()
+                .take(self.input_cursor_pos)
+                .map(|c| c.len_utf8())
+                .sum();
             self.input.remove(byte_pos);
         }
     }
@@ -252,6 +272,10 @@ impl App {
 
     pub fn move_cursor_to_end(&mut self) {
         self.input_cursor_pos = self.input.chars().count();
+    }
+
+    pub fn set_notification(&mut self, msg: String) {
+        self.notification = Some(msg);
     }
 }
 
@@ -440,7 +464,10 @@ pub fn draw_login_screen<W: std::io::Write>(
         0 => {
             let cursor_x = form_chunks[0].x
                 + 1
-                + state.server_address.len().min(form_chunks[0].width as usize - 2) as u16;
+                + state
+                    .server_address
+                    .len()
+                    .min(form_chunks[0].width as usize - 2) as u16;
             f.set_cursor(cursor_x, form_chunks[0].y + 1);
         }
         1 => {
@@ -464,7 +491,10 @@ pub fn draw_login_screen<W: std::io::Write>(
         4 => {
             let cursor_x = form_chunks[4].x
                 + 1
-                + state.encryption_key.len().min(form_chunks[4].width as usize - 2) as u16;
+                + state
+                    .encryption_key
+                    .len()
+                    .min(form_chunks[4].width as usize - 2) as u16;
             f.set_cursor(cursor_x, form_chunks[4].y + 1);
         }
         _ => {}
@@ -482,6 +512,7 @@ pub fn draw_chat_screen<W: std::io::Write>(
             Constraint::Length(7),
             Constraint::Min(0),
             Constraint::Length(5),
+            Constraint::Length(1),
         ])
         .split(area);
 
@@ -529,11 +560,11 @@ pub fn draw_chat_screen<W: std::io::Write>(
     // Calculate how many lines each message will take
     let msg_area_width = chunks[1].width.saturating_sub(4) as usize; // Account for borders and padding
     let mut message_heights: Vec<usize> = Vec::new();
-    
+
     for msg in &app.messages {
         let plain_text: String = msg.0.iter().map(|s| s.content.to_string()).collect();
         let text_len = plain_text.len();
-        
+
         // Calculate wrapped lines (minimum 1 line per message)
         let lines = if msg_area_width > 0 {
             ((text_len + msg_area_width - 1) / msg_area_width).max(1)
@@ -549,10 +580,10 @@ pub fn draw_chat_screen<W: std::io::Write>(
     // Calculate which messages can fit in the visible area
     let mut visible_messages: Vec<usize> = Vec::new();
     let mut current_height = 0;
-    
+
     // Start from the selected message and work backwards to fill the view
     let start_search = app.message_scroll.min(total_messages.saturating_sub(1));
-    
+
     // First, try to show the selected message and messages after it
     for i in start_search..total_messages {
         let msg_height = message_heights[i];
@@ -563,7 +594,7 @@ pub fn draw_chat_screen<W: std::io::Write>(
             break;
         }
     }
-    
+
     // Then, add messages before the selected one if there's space
     if start_search > 0 {
         for i in (0..start_search).rev() {
@@ -578,9 +609,11 @@ pub fn draw_chat_screen<W: std::io::Write>(
     }
 
     let scroll_indicator = if total_messages > 0 {
-        format!(" [{}/{}] ↑↓ scroll | PgUp/PgDn | END to bottom ", 
-            app.message_scroll + 1, 
-            total_messages)
+        format!(
+            " [{}/{}] ↑↓ scroll | PgUp/PgDn | END to bottom ",
+            app.message_scroll + 1,
+            total_messages
+        )
     } else {
         String::new()
     };
@@ -595,12 +628,14 @@ pub fn draw_chat_screen<W: std::io::Write>(
     let messages_block = Block::default()
         .title(format!(" MESSAGES{}{}", scroll_indicator, focus_indicator))
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(if app.focus == FocusedSection::MessageList {
-            Color::Cyan
-        } else {
-            Color::DarkGray
-        }));
-    
+        .border_style(
+            Style::default().fg(if app.focus == FocusedSection::MessageList {
+                Color::Cyan
+            } else {
+                Color::DarkGray
+            }),
+        );
+
     f.render_widget(messages_block, chunks[1]);
 
     // Render individual messages inside the block
@@ -673,38 +708,57 @@ pub fn draw_chat_screen<W: std::io::Write>(
 
     f.render_widget(input_block, chunks[2]);
 
+    let notif_text: String;
+    let notif_style: Style;
+    if let Some(ref msg) = app.notification {
+        notif_text = msg.clone();
+        notif_style = Style::default().fg(Color::Yellow);
+    } else {
+        notif_text = match app.focus {
+            FocusedSection::Input => "Message Input".to_string(),
+            FocusedSection::MessageList => "Message List".to_string(),
+        };
+        notif_style = Style::default().fg(Color::Yellow);
+    };
+    let notif_block = Paragraph::new(notif_text)
+        .block(Block::default().borders(Borders::NONE))
+        .style(notif_style)
+        .alignment(Alignment::Left);
+    f.render_widget(notif_block, chunks[3]);
+
     let input_area = chunks[2];
     if input_area.width > 2 && input_area.height > 2 && app.focus == FocusedSection::Input {
         let line_width = (input_area.width - 2) as usize;
-        
+
         if line_width > 0 {
             // Use cursor position instead of input length
             let cursor_pos = app.input_cursor_pos;
-            
+
             // Calculate which line the cursor is on
             let cursor_line = cursor_pos / line_width;
             let cursor_col = cursor_pos % line_width;
-            
+
             // Calculate visible lines in the input area
             let visible_lines = (input_area.height - 2) as usize;
-            
+
             // Auto-scroll the input if cursor goes beyond visible area
             if cursor_line >= visible_lines {
                 app.input_scroll = (cursor_line - visible_lines + 1) as u16;
             } else if cursor_line < app.input_scroll as usize {
                 app.input_scroll = cursor_line as u16;
             }
-            
+
             // Calculate cursor position relative to the scrolled view
             let visible_cursor_line = cursor_line.saturating_sub(app.input_scroll as usize);
-            
+
             // Set cursor position
             let cursor_x = input_area.x + 1 + cursor_col as u16;
             let cursor_y = input_area.y + 1 + visible_cursor_line as u16;
-            
+
             // Make sure cursor is within bounds
-            if cursor_x < input_area.x + input_area.width - 1 
-                && cursor_y < input_area.y + input_area.height - 1 {
+            if cursor_x < input_area.x + input_area.width - 1
+                && cursor_y < input_area.y + input_area.height - 1
+            {
                 f.set_cursor(cursor_x, cursor_y);
             }
         }

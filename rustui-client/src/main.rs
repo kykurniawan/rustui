@@ -194,11 +194,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             login_state.error.clear();
                         }
                         KeyCode::Backspace => match login_state.active_field {
-                            0 => { login_state.server_address.pop(); }
-                            1 => { login_state.room.pop(); }
-                            2 => { login_state.username.pop(); }
-                            3 => { login_state.password.pop(); }
-                            4 => { login_state.encryption_key.pop(); }
+                            0 => {
+                                login_state.server_address.pop();
+                            }
+                            1 => {
+                                login_state.room.pop();
+                            }
+                            2 => {
+                                login_state.username.pop();
+                            }
+                            3 => {
+                                login_state.password.pop();
+                            }
+                            4 => {
+                                login_state.encryption_key.pop();
+                            }
                             _ => {}
                         },
                         KeyCode::Enter => {
@@ -306,10 +316,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 let wait_start = std::time::Instant::now();
                                 while wait_start.elapsed() < std::time::Duration::from_secs(5) {
                                     if let Some(msg) = rx.try_recv().ok() {
-                                        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&msg) {
-                                            if json.get("type").and_then(|v| v.as_str()) == Some("authenticated") {
+                                        if let Ok(json) =
+                                            serde_json::from_str::<serde_json::Value>(&msg)
+                                        {
+                                            if json.get("type").and_then(|v| v.as_str())
+                                                == Some("authenticated")
+                                            {
                                                 app.connected = true;
-                                                app.add_message(format!("[{}] system: Reconnected", get_timestamp()));
+                                                app.add_message(format!(
+                                                    "[{}] system: Reconnected",
+                                                    get_timestamp()
+                                                ));
                                                 break;
                                             }
                                         }
@@ -330,7 +347,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 // Exponential backoff before next retry
                 app.add_message(format!(
-                    "[{}] system: Reconnect failed, retrying in {}s...", get_timestamp(), retry_delay
+                    "[{}] system: Reconnect failed, retrying in {}s...",
+                    get_timestamp(),
+                    retry_delay
                 ));
                 app.scroll_to_bottom();
                 tokio::time::sleep(std::time::Duration::from_secs(retry_delay)).await;
@@ -355,7 +374,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 .get("from")
                                 .and_then(|v| v.as_str())
                                 .unwrap_or("unknown");
-                            let encrypted_text = json.get("msg").and_then(|v| v.as_str()).unwrap_or("");
+                            let encrypted_text =
+                                json.get("msg").and_then(|v| v.as_str()).unwrap_or("");
                             let ts = get_timestamp();
 
                             // Try to decrypt the message
@@ -396,7 +416,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             if last_heartbeat.elapsed() >= std::time::Duration::from_secs(30) {
                 if write.send(Message::Ping(vec![])).await.is_err() {
                     app.connected = false;
-                    app.add_message(format!("[{}] system: Connection lost. Reconnecting...", get_timestamp()));
+                    app.add_message(format!(
+                        "[{}] system: Connection lost. Reconnecting...",
+                        get_timestamp()
+                    ));
                     app.scroll_to_bottom();
                     break 'chat; // back to reconnection loop
                 }
@@ -408,7 +431,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if key.kind == KeyEventKind::Press {
                         // Handle Shift+Tab to toggle focus
                         if key.code == KeyCode::BackTab
-                            || (key.code == KeyCode::Tab && key.modifiers.contains(KeyModifiers::SHIFT))
+                            || (key.code == KeyCode::Tab
+                                && key.modifiers.contains(KeyModifiers::SHIFT))
                         {
                             app.toggle_focus();
                             continue;
@@ -416,6 +440,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                         match app.focus {
                             FocusedSection::Input => {
+                                app.notification = None;
                                 // Get terminal width for cursor movement calculations
                                 let term_size = terminal.size()?;
                                 let input_width = term_size.width.saturating_sub(4) as usize;
@@ -451,41 +476,98 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     KeyCode::Enter => {
                                         if !app.input.is_empty() && app.connected {
                                             let input = app.input.trim().to_string();
-                                            let ts = get_timestamp();
 
-                                            // Encrypt the message before sending
-                                            match crypto.encrypt(&input) {
-                                                Ok(encrypted) => {
-                                                    // Show plaintext in our own chat
-                                                    let msg =
-                                                        format!("[{}] {}: {}", ts, app.username, input);
-                                                    app.messages.push(Spans::from(msg));
+                                            if input.starts_with('/') {
+                                                let parts: Vec<&str> =
+                                                    input.splitn(2, ' ').collect();
+                                                let cmd = parts[0];
 
-                                                    // Send encrypted message to server
-                                                    let send_msg = serde_json::json!({
-                                                        "Broadcast": { "msg": encrypted }
-                                                    });
-                                                    if write
-                                                        .send(Message::Text(send_msg.to_string()))
-                                                        .await
-                                                        .is_err()
-                                                    {
-                                                        app.connected = false;
-                                                        app.add_message(format!("[{}] system: Connection lost. Reconnecting...", get_timestamp()));
-                                                        app.scroll_to_bottom();
-                                                        break 'chat;
+                                                match cmd {
+                                                    "/export" => {
+                                                        let path = if parts.len() > 1 {
+                                                            parts[1]
+                                                        } else {
+                                                            ""
+                                                        };
+                                                        if path.is_empty() {
+                                                            app.set_notification(
+                                                                "Usage: /export <path>".to_string(),
+                                                            );
+                                                        } else {
+                                                            let mut content = String::new();
+                                                            for msg in &app.messages {
+                                                                let line: String = msg
+                                                                    .0
+                                                                    .iter()
+                                                                    .map(|s| s.content.to_string())
+                                                                    .collect();
+                                                                content.push_str(&line);
+                                                                content.push('\n');
+                                                            }
+                                                            match std::fs::write(path, &content) {
+                                                                Ok(_) => {
+                                                                    app.set_notification(format!(
+                                                                        "\u{2713} Exported to {}",
+                                                                        path
+                                                                    ));
+                                                                }
+                                                                Err(e) => {
+                                                                    app.set_notification(format!("\u{2717} Export failed: {}", e));
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    _ => {
+                                                        app.set_notification(format!(
+                                                            "Unknown command: {}",
+                                                            cmd
+                                                        ));
                                                     }
                                                 }
-                                                Err(e) => {
-                                                    app.add_message(format!(
-                                                        "[system] Encryption error: {}",
-                                                        e
-                                                    ));
-                                                }
-                                            }
 
-                                            app.input.clear();
-                                            app.input_cursor_pos = 0;
+                                                app.input.clear();
+                                                app.input_cursor_pos = 0;
+                                            } else {
+                                                let ts = get_timestamp();
+
+                                                // Encrypt the message before sending
+                                                match crypto.encrypt(&input) {
+                                                    Ok(encrypted) => {
+                                                        // Show plaintext in our own chat
+                                                        let msg = format!(
+                                                            "[{}] {}: {}",
+                                                            ts, app.username, input
+                                                        );
+                                                        app.messages.push(Spans::from(msg));
+
+                                                        // Send encrypted message to server
+                                                        let send_msg = serde_json::json!({
+                                                            "Broadcast": { "msg": encrypted }
+                                                        });
+                                                        if write
+                                                            .send(Message::Text(
+                                                                send_msg.to_string(),
+                                                            ))
+                                                            .await
+                                                            .is_err()
+                                                        {
+                                                            app.connected = false;
+                                                            app.add_message(format!("[{}] system: Connection lost. Reconnecting...", get_timestamp()));
+                                                            app.scroll_to_bottom();
+                                                            break 'chat;
+                                                        }
+                                                    }
+                                                    Err(e) => {
+                                                        app.add_message(format!(
+                                                            "[system] Encryption error: {}",
+                                                            e
+                                                        ));
+                                                    }
+                                                }
+
+                                                app.input.clear();
+                                                app.input_cursor_pos = 0;
+                                            }
                                         }
                                     }
                                     KeyCode::Esc => break 'session,

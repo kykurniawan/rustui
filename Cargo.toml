@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "rustui-ai",
     "rustui-client",
     "rustui-management",
     "rustui-server",
@@ -19,3 +20,5 @@ rusqlite = { version = "0.31", features = ["bundled"] }
 sha2 = "0.10"
 hex = "0.4"
 dirs = "5"
+dotenvy = "0.15"
+openai_api_rust = "0.1.9"
